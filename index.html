@@ -1,0 +1,1378 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Centro de Reportes — LMS</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  :root { --indigo: #4F46E5; }
+
+  /* Screen transitions */
+  .screen { display: none; opacity: 0; transition: opacity 0.25s ease; }
+  .screen.active { display: block; opacity: 1; }
+
+  /* Animated progress bar */
+  @keyframes progress-slide {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(350%); }
+  }
+  .progress-shimmer {
+    animation: progress-slide 1.8s linear infinite;
+  }
+
+  /* Pulse success icon */
+  @keyframes pulse-scale {
+    0%, 100% { transform: scale(1); }
+    50%       { transform: scale(1.12); }
+  }
+  .pulse-icon { animation: pulse-scale 1.4s ease-in-out infinite; }
+
+  /* Sidebar nav active */
+  .nav-item { @apply flex items-center gap-3 px-4 py-2.5 rounded-lg cursor-pointer text-sm font-medium transition-colors duration-150; }
+  .nav-item:hover { background: rgba(255,255,255,0.12); }
+  .nav-item.active { background: #4F46E5; color: #fff; }
+  .nav-item:not(.active) { color: #cbd5e1; }
+
+  /* Toast */
+  #toast { transition: opacity 0.4s, transform 0.4s; }
+  #toast.hide { opacity: 0; transform: translateY(10px); pointer-events: none; }
+
+  /* Scrollbar thin */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: #f1f5f9; }
+  ::-webkit-scrollbar-thumb { background: #c7d2fe; border-radius: 4px; }
+
+  /* Card hover */
+  .report-type-card { cursor: pointer; border: 2px solid #e2e8f0; transition: border-color 0.15s, box-shadow 0.15s; }
+  .report-type-card:hover { border-color: #a5b4fc; box-shadow: 0 4px 12px rgba(79,70,229,.1); }
+  .report-type-card.selected { border-color: #4F46E5; box-shadow: 0 4px 16px rgba(79,70,229,.2); background: #eef2ff; }
+
+  /* Format card */
+  .format-card { cursor: pointer; border: 2px solid #e2e8f0; transition: border-color 0.15s; }
+  .format-card:hover { border-color: #a5b4fc; }
+  .format-card.selected { border-color: #4F46E5; background: #eef2ff; }
+
+  /* Step circle */
+  .step-circle { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; transition: background 0.2s, border-color 0.2s; }
+  .step-circle.done  { background:#4F46E5; color:#fff; border:2px solid #4F46E5; }
+  .step-circle.active{ background:#fff; color:#4F46E5; border:2px solid #4F46E5; }
+  .step-circle.future{ background:#f1f5f9; color:#94a3b8; border:2px solid #e2e8f0; }
+  .step-line { flex:1; height:2px; background:#e2e8f0; margin:0 4px; }
+  .step-line.done { background:#4F46E5; }
+
+  /* Toggle switch */
+  .toggle-track { width:44px; height:24px; border-radius:12px; background:#e2e8f0; position:relative; cursor:pointer; transition:background .2s; }
+  .toggle-track.on { background:#4F46E5; }
+  .toggle-thumb { width:18px; height:18px; border-radius:50%; background:#fff; position:absolute; top:3px; left:3px; transition:transform .2s; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+  .toggle-track.on .toggle-thumb { transform:translateX(20px); }
+
+  /* Column pill */
+  .col-pill { display:flex; align-items:center; gap:6px; padding:6px 10px; background:#f1f5f9; border-radius:8px; font-size:13px; }
+  .col-pill button { color:#94a3b8; transition:color .15s; }
+  .col-pill button:hover { color:#ef4444; }
+
+  /* Multiselect dropdown */
+  .ms-dropdown { position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #e2e8f0; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.1); z-index:50; max-height:200px; overflow-y:auto; }
+  .ms-item { display:flex; align-items:center; gap:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  .ms-item:hover { background:#f8fafc; }
+
+  /* Main scroll area */
+  #main-content { overflow-y: auto; height: 100vh; }
+</style>
+</head>
+<body class="bg-gray-50 flex" style="font-family:'Inter',system-ui,sans-serif">
+
+<!-- ===== SIDEBAR ===== -->
+<aside class="w-60 min-h-screen bg-slate-800 flex flex-col fixed top-0 left-0 z-30" style="height:100vh">
+  <!-- Logo -->
+  <div class="flex items-center gap-3 px-5 py-5 border-b border-slate-700">
+    <div class="w-9 h-9 rounded-lg flex items-center justify-center" style="background:#4F46E5">
+      <i data-lucide="bar-chart-2" class="w-5 h-5 text-white"></i>
+    </div>
+    <div>
+      <div class="text-white font-bold text-sm leading-tight">LMS Reports</div>
+      <div class="text-slate-400 text-xs">Centro de Reportes</div>
+    </div>
+  </div>
+
+  <!-- Nav -->
+  <nav class="flex-1 px-3 py-4 space-y-1">
+    <div class="nav-item active" onclick="navigate(0)" id="nav-0">
+      <i data-lucide="home" class="w-4 h-4 flex-shrink-0"></i>
+      <span>Inicio</span>
+    </div>
+    <div class="nav-item" onclick="navigate(1)" id="nav-1">
+      <i data-lucide="download" class="w-4 h-4 flex-shrink-0"></i>
+      <span>Mis Reportes</span>
+    </div>
+    <div class="nav-item" onclick="startWizard()" id="nav-wizard">
+      <i data-lucide="settings" class="w-4 h-4 flex-shrink-0"></i>
+      <span>Constructor de Reportes</span>
+    </div>
+    <div class="nav-item" onclick="navigate(9)" id="nav-9">
+      <i data-lucide="layout-template" class="w-4 h-4 flex-shrink-0"></i>
+      <span>Mis Plantillas</span>
+    </div>
+    <div class="nav-item" onclick="navigate('cfg')" id="nav-cfg">
+      <i data-lucide="sliders" class="w-4 h-4 flex-shrink-0"></i>
+      <span>Configuración</span>
+    </div>
+  </nav>
+
+  <div class="px-5 py-4 border-t border-slate-700">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center text-white text-xs font-bold">JD</div>
+      <div>
+        <div class="text-white text-xs font-medium">Juan Díaz</div>
+        <div class="text-slate-400 text-xs">Administrador</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ===== MAIN CONTENT ===== -->
+<main id="main-content" class="flex-1 ml-60">
+
+<!-- ===== SCREEN 0: DASHBOARD ===== -->
+<div id="screen-0" class="screen active p-8">
+  <div class="mb-8">
+    <h1 class="text-2xl font-bold text-slate-800">Bienvenido al Centro de Reportes</h1>
+    <p class="text-slate-500 mt-1">Gestiona y genera reportes personalizados para tu plataforma LMS.</p>
+  </div>
+
+  <!-- Feature cards -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+    <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4" style="background:#eef2ff">
+        <i data-lucide="download" class="w-6 h-6" style="color:#4F46E5"></i>
+      </div>
+      <h2 class="text-lg font-bold text-slate-800 mb-1">📥 Mis Reportes</h2>
+      <p class="text-slate-500 text-sm mb-4">Ver historial y descargar reportes generados</p>
+      <button onclick="navigate(1)" class="btn-primary text-sm px-4 py-2 rounded-lg text-white font-medium" style="background:#4F46E5">Ver mis reportes</button>
+    </div>
+    <div class="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+      <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4" style="background:#f0fdf4">
+        <i data-lucide="settings" class="w-6 h-6 text-green-600"></i>
+      </div>
+      <h2 class="text-lg font-bold text-slate-800 mb-1">🔧 Constructor de Reportes</h2>
+      <p class="text-slate-500 text-sm mb-4">Crea reportes personalizados con filtros avanzados</p>
+      <button onclick="startWizard()" class="btn-primary text-sm px-4 py-2 rounded-lg text-white font-medium" style="background:#4F46E5">Crear nuevo reporte</button>
+    </div>
+  </div>
+
+  <!-- Recent reports -->
+  <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+    <h3 class="font-bold text-slate-800 mb-4">Reportes recientes</h3>
+    <div class="space-y-3">
+      <div class="flex items-center justify-between p-3 rounded-lg bg-slate-50">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-green-100 flex items-center justify-center"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-green-600"></i></div>
+          <div>
+            <div class="font-medium text-slate-800 text-sm">Reporte Cursos Q1 2025</div>
+            <div class="text-xs text-slate-400">Excel · 2.3 MB · hace 2 horas</div>
+          </div>
+        </div>
+        <span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Listo</span>
+      </div>
+      <div class="flex items-center justify-between p-3 rounded-lg bg-slate-50">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-blue-100 flex items-center justify-center"><i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i></div>
+          <div>
+            <div class="font-medium text-slate-800 text-sm">Usuarios Activos Marzo</div>
+            <div class="text-xs text-slate-400">CSV · Procesando... · hace 10 min</div>
+          </div>
+        </div>
+        <span class="px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Procesando</span>
+      </div>
+      <div class="flex items-center justify-between p-3 rounded-lg bg-slate-50">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-red-100 flex items-center justify-center"><i data-lucide="file" class="w-4 h-4 text-red-600"></i></div>
+          <div>
+            <div class="font-medium text-slate-800 text-sm">Reporte Certificaciones Feb</div>
+            <div class="text-xs text-slate-400">PDF · 890 KB · hace 1 día</div>
+          </div>
+        </div>
+        <span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">Listo</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN 1: MIS REPORTES ===== -->
+<div id="screen-1" class="screen p-8">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-800">Mis Reportes</h1>
+      <p class="text-slate-500 text-sm mt-0.5">Gestiona y descarga tus reportes generados</p>
+    </div>
+    <button onclick="startWizard()" class="flex items-center gap-2 px-4 py-2 rounded-lg text-white text-sm font-medium" style="background:#4F46E5">
+      <i data-lucide="plus" class="w-4 h-4"></i> Nuevo Reporte
+    </button>
+  </div>
+
+  <!-- Filters bar -->
+  <div class="flex flex-wrap gap-3 mb-5">
+    <div class="relative flex-1 min-w-48">
+      <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+      <input type="text" placeholder="Buscar reporte..." class="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+    </div>
+    <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+      <option>Tipo: Todos</option>
+      <option>Excel</option>
+      <option>CSV</option>
+      <option>PDF</option>
+    </select>
+    <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+      <option>Estado: Todos</option>
+      <option>Listo</option>
+      <option>Procesando</option>
+      <option>Error</option>
+    </select>
+    <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+      <option>Fecha: Todas</option>
+      <option>Hoy</option>
+      <option>Esta semana</option>
+      <option>Este mes</option>
+    </select>
+  </div>
+
+  <!-- Tabs -->
+  <div class="flex gap-1 mb-5 bg-slate-100 p-1 rounded-xl w-fit">
+    <button onclick="setReportTab('all')" id="tab-all" class="report-tab active-tab px-4 py-1.5 rounded-lg text-sm font-medium transition-colors">Todos (12)</button>
+    <button onclick="setReportTab('processing')" id="tab-processing" class="report-tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition-colors">⏳ En Proceso (2)</button>
+    <button onclick="setReportTab('ready')" id="tab-ready" class="report-tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition-colors">✅ Listos (8)</button>
+    <button onclick="setReportTab('error')" id="tab-error" class="report-tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition-colors">❌ Con Error (1)</button>
+    <button onclick="setReportTab('archived')" id="tab-archived" class="report-tab px-4 py-1.5 rounded-lg text-sm font-medium text-slate-600 transition-colors">🗂 Archivados (1)</button>
+  </div>
+
+  <!-- Report list -->
+  <div id="reports-list" class="space-y-3"></div>
+</div>
+
+<!-- ===== SCREEN 2: WIZARD STEP 1 ===== -->
+<div id="screen-2" class="screen p-8">
+  <div id="step-progress-2"></div>
+  <div class="mt-6 mb-2">
+    <h2 class="text-xl font-bold text-slate-800">Selecciona el Tipo de Reporte</h2>
+    <p class="text-slate-500 text-sm mt-1">Elige el tipo de reporte que deseas generar</p>
+  </div>
+
+  <!-- Content Reports -->
+  <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-5">
+    <h3 class="font-semibold text-slate-700 mb-4 flex items-center gap-2"><span>📚</span> Reportes de Contenido</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="content-report-grid"></div>
+  </div>
+
+  <!-- User Reports -->
+  <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
+    <h3 class="font-semibold text-slate-700 mb-4 flex items-center gap-2"><span>👥</span> Reportes de Usuarios</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" id="user-report-grid"></div>
+  </div>
+
+  <div class="flex justify-end">
+    <button onclick="wizardNext()" id="btn-step1-next" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed" style="background:#4F46E5" disabled>
+      Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ===== SCREEN 3: WIZARD STEP 2 - CONFIG ===== -->
+<div id="screen-3" class="screen p-8">
+  <div id="step-progress-3"></div>
+  <div class="mt-6 mb-5">
+    <h2 class="text-xl font-bold text-slate-800">Configuración del Reporte</h2>
+    <p class="text-slate-500 text-sm mt-1">Define el nombre y los parámetros del reporte</p>
+  </div>
+
+  <div class="max-w-2xl bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-6">
+    <!-- Report name -->
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">Nombre del reporte *</label>
+      <input id="report-name-input" type="text" placeholder="Ej: Reporte Cursos Q1 2025" class="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300"
+        oninput="appState.reportName = this.value; validateStep2()">
+    </div>
+
+    <!-- Nivel de detalle -->
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-3">Nivel de detalle</label>
+      <div class="space-y-2" id="detail-level-group">
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="detail" value="course" checked class="accent-indigo-600" onchange="appState.detailLevel = this.value">
+          <div><div class="text-sm font-medium text-slate-700">Por curso (resumen)</div><div class="text-xs text-slate-400">Una fila por curso</div></div>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="detail" value="module" class="accent-indigo-600" onchange="appState.detailLevel = this.value">
+          <div><div class="text-sm font-medium text-slate-700">Por módulo</div><div class="text-xs text-slate-400">Una fila por módulo</div></div>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="detail" value="lesson" class="accent-indigo-600" onchange="appState.detailLevel = this.value">
+          <div><div class="text-sm font-medium text-slate-700">Por lección</div><div class="text-xs text-slate-400">Una fila por lección</div></div>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="detail" value="activity" class="accent-indigo-600" onchange="appState.detailLevel = this.value">
+          <div><div class="text-sm font-medium text-slate-700">Por actividad</div><div class="text-xs text-slate-400">Máximo nivel de detalle</div></div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Alcance de usuarios -->
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-3">Alcance de usuarios</label>
+      <div class="space-y-2">
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="scope" value="all" checked class="accent-indigo-600" onchange="appState.userScope = this.value">
+          <span class="text-sm text-slate-700">Todos los usuarios</span>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="scope" value="enrolled" class="accent-indigo-600" onchange="appState.userScope = this.value">
+          <span class="text-sm text-slate-700">Solo matriculados</span>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="scope" value="completed" class="accent-indigo-600" onchange="appState.userScope = this.value">
+          <span class="text-sm text-slate-700">Solo completados</span>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="scope" value="inprogress" class="accent-indigo-600" onchange="appState.userScope = this.value">
+          <span class="text-sm text-slate-700">En progreso</span>
+        </label>
+        <label class="flex items-center gap-3 cursor-pointer">
+          <input type="radio" name="scope" value="notstarted" class="accent-indigo-600" onchange="appState.userScope = this.value">
+          <span class="text-sm text-slate-700">No iniciados</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3 mt-6">
+    <button onclick="wizardBack()" class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Anterior
+    </button>
+    <button onclick="wizardNext()" id="btn-step2-next" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed" style="background:#4F46E5" disabled>
+      Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ===== SCREEN 4: WIZARD STEP 3 - COLUMNS ===== -->
+<div id="screen-4" class="screen p-8">
+  <div id="step-progress-4"></div>
+  <div class="mt-6 mb-5">
+    <h2 class="text-xl font-bold text-slate-800">Selector de Columnas</h2>
+    <p class="text-slate-500 text-sm mt-1">Elige y ordena las columnas que aparecerán en tu reporte</p>
+  </div>
+
+  <div class="grid grid-cols-2 gap-5">
+    <!-- Left: available columns -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col" style="max-height:500px">
+      <div class="p-4 border-b border-slate-100">
+        <h3 class="font-semibold text-slate-700 text-sm mb-3">Columnas disponibles</h3>
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+          <input id="col-search" type="text" placeholder="Buscar columna..." class="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300" oninput="filterColumns()">
+        </div>
+      </div>
+      <div id="available-columns" class="overflow-y-auto flex-1 p-3 space-y-3 text-sm"></div>
+    </div>
+
+    <!-- Right: selected columns -->
+    <div class="flex flex-col gap-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-100" style="max-height:340px;overflow-y:auto">
+        <div class="p-4 border-b border-slate-100">
+          <h3 class="font-semibold text-slate-700 text-sm">Columnas seleccionadas <span id="selected-count" class="text-indigo-600">(0)</span></h3>
+        </div>
+        <div id="selected-columns" class="p-3 space-y-1.5"></div>
+      </div>
+
+      <!-- Templates -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
+        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Plantillas rápidas</p>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="applyTemplate('basic')" class="px-3 py-1.5 text-xs rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50">📋 Básico</button>
+          <button onclick="applyTemplate('complete')" class="px-3 py-1.5 text-xs rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50">📊 Completo</button>
+          <button onclick="applyTemplate('evaluations')" class="px-3 py-1.5 text-xs rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50">🎯 Evaluaciones</button>
+          <button onclick="applyTemplate('dates')" class="px-3 py-1.5 text-xs rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50">📅 Fechas</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview table -->
+  <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-5 mt-5">
+    <h3 class="font-semibold text-slate-700 text-sm mb-3">Vista previa (primeras 3 columnas)</h3>
+    <div id="preview-table" class="overflow-x-auto text-xs"></div>
+  </div>
+
+  <div class="flex gap-3 mt-5">
+    <button onclick="wizardBack()" class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Anterior
+    </button>
+    <button onclick="wizardNext()" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-medium" style="background:#4F46E5">
+      Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ===== SCREEN 5: WIZARD STEP 4 - FILTERS ===== -->
+<div id="screen-5" class="screen p-8">
+  <div id="step-progress-5"></div>
+  <div class="mt-6 mb-5">
+    <h2 class="text-xl font-bold text-slate-800">Filtros Avanzados</h2>
+    <p class="text-slate-500 text-sm mt-1">Refina los datos de tu reporte con filtros específicos</p>
+  </div>
+
+  <div class="space-y-5 max-w-3xl">
+    <!-- Filtros de Contenido -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <h3 class="font-semibold text-slate-700 mb-4">🎓 Filtros de Contenido</h3>
+      <div class="space-y-4">
+        <!-- Multi-select courses -->
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Cursos específicos</label>
+          <div class="relative" id="course-ms-wrapper">
+            <button onclick="toggleDropdown('course-ms')" class="w-full flex items-center justify-between px-3 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-600 bg-white hover:border-indigo-300 focus:outline-none">
+              <span id="course-ms-label">Seleccionar cursos...</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+            </button>
+            <div id="course-ms" class="ms-dropdown hidden">
+              <div class="p-2 border-b border-slate-100">
+                <input type="text" placeholder="Buscar..." class="w-full px-2 py-1.5 text-xs border border-slate-200 rounded focus:outline-none" oninput="filterMsSearch(this,'course-ms-list')">
+              </div>
+              <div id="course-ms-list">
+                <label class="ms-item"><input type="checkbox" class="accent-indigo-600 course-cb" value="Curso de Inducción" onchange="updateMsLabel('course-ms-label','course-cb','cursos')"> Curso de Inducción</label>
+                <label class="ms-item"><input type="checkbox" class="accent-indigo-600 course-cb" value="Excel Básico" onchange="updateMsLabel('course-ms-label','course-cb','cursos')"> Excel Básico</label>
+                <label class="ms-item"><input type="checkbox" class="accent-indigo-600 course-cb" value="PowerPoint Avanzado" onchange="updateMsLabel('course-ms-label','course-cb','cursos')"> PowerPoint Avanzado</label>
+                <label class="ms-item"><input type="checkbox" class="accent-indigo-600 course-cb" value="Liderazgo Efectivo" onchange="updateMsLabel('course-ms-label','course-cb','cursos')"> Liderazgo Efectivo</label>
+                <label class="ms-item"><input type="checkbox" class="accent-indigo-600 course-cb" value="Seguridad Industrial" onchange="updateMsLabel('course-ms-label','course-cb','cursos')"> Seguridad Industrial</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium text-slate-600 mb-2">Categorías</label>
+            <select class="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+              <option>Todas las categorías</option>
+              <option>Tecnología</option>
+              <option>Liderazgo</option>
+              <option>Seguridad</option>
+              <option>Onboarding</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-600 mb-2">Etiquetas</label>
+            <select class="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+              <option>Todas las etiquetas</option>
+              <option>Obligatorio</option>
+              <option>Certificable</option>
+              <option>Externo</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtros de Tiempo -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <h3 class="font-semibold text-slate-700 mb-4">📅 Filtros de Tiempo</h3>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Período</label>
+          <div class="space-y-2">
+            <label class="flex items-center gap-3 cursor-pointer"><input type="radio" name="period" value="none" checked class="accent-indigo-600" onchange="toggleDateRange(false)"><span class="text-sm">Sin restricción</span></label>
+            <label class="flex items-center gap-3 cursor-pointer"><input type="radio" name="period" value="custom" class="accent-indigo-600" onchange="toggleDateRange(true)"><span class="text-sm">Rango personalizado</span></label>
+            <div id="date-range-inputs" class="hidden ml-6 flex gap-4">
+              <input type="date" class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+              <span class="text-slate-400 self-center">—</span>
+              <input type="date" class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+            </div>
+            <label class="flex items-center gap-3 cursor-pointer"><input type="radio" name="period" value="month" class="accent-indigo-600" onchange="toggleDateRange(false)"><span class="text-sm">Último mes</span></label>
+            <label class="flex items-center gap-3 cursor-pointer"><input type="radio" name="period" value="3months" class="accent-indigo-600" onchange="toggleDateRange(false)"><span class="text-sm">Últimos 3 meses</span></label>
+            <label class="flex items-center gap-3 cursor-pointer"><input type="radio" name="period" value="year" class="accent-indigo-600" onchange="toggleDateRange(false)"><span class="text-sm">Último año</span></label>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Tipo de fecha</label>
+          <div class="flex flex-wrap gap-4">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="datetype" value="enrollment" checked class="accent-indigo-600"><span class="text-sm">Fecha de inscripción</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="datetype" value="activity" class="accent-indigo-600"><span class="text-sm">Fecha de actividad</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="datetype" value="completed" class="accent-indigo-600"><span class="text-sm">Fecha de completado</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="datetype" value="eval" class="accent-indigo-600"><span class="text-sm">Fecha de evaluación</span></label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtros de Usuarios -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <h3 class="font-semibold text-slate-700 mb-4">👤 Filtros de Usuarios</h3>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Grupos / Áreas</label>
+          <select class="w-full border border-slate-200 rounded-lg px-3 py-2.5 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+            <option>Todos los grupos</option>
+            <option>Recursos Humanos</option>
+            <option>Tecnología</option>
+            <option>Operaciones</option>
+            <option>Ventas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Estado del usuario</label>
+          <div class="flex gap-5">
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="accent-indigo-600" checked><span class="text-sm">Activos</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="accent-indigo-600"><span class="text-sm">Inactivos</span></label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="accent-indigo-600"><span class="text-sm">Eliminados</span></label>
+          </div>
+        </div>
+        <!-- Dynamic attribute filters -->
+        <div>
+          <label class="block text-sm font-medium text-slate-600 mb-2">Filtros de atributos</label>
+          <div id="attr-filters" class="space-y-2"></div>
+          <button onclick="addAttrFilter()" class="mt-2 flex items-center gap-2 text-sm text-indigo-600 font-medium hover:text-indigo-800">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i> Agregar filtro de atributo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3 mt-6">
+    <button onclick="wizardBack()" class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Anterior
+    </button>
+    <button onclick="wizardNext()" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-medium" style="background:#4F46E5">
+      Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ===== SCREEN 6: WIZARD STEP 5 - FORMAT ===== -->
+<div id="screen-6" class="screen p-8">
+  <div id="step-progress-6"></div>
+  <div class="mt-6 mb-5">
+    <h2 class="text-xl font-bold text-slate-800">Formato y Entrega</h2>
+    <p class="text-slate-500 text-sm mt-1">Configura el formato de archivo y las opciones de entrega</p>
+  </div>
+
+  <div class="max-w-2xl space-y-5">
+    <!-- Format -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <h3 class="font-semibold text-slate-700 mb-4">📄 Formato de archivo</h3>
+      <div class="grid grid-cols-3 gap-3">
+        <div class="format-card selected rounded-xl p-4 text-center" onclick="selectFormat(this,'xlsx')">
+          <div class="text-3xl mb-2">📗</div>
+          <div class="font-semibold text-slate-700 text-sm">Excel</div>
+          <div class="text-xs text-slate-400">.xlsx</div>
+        </div>
+        <div class="format-card rounded-xl p-4 text-center" onclick="selectFormat(this,'csv')">
+          <div class="text-3xl mb-2">📄</div>
+          <div class="font-semibold text-slate-700 text-sm">CSV</div>
+          <div class="text-xs text-slate-400">.csv</div>
+        </div>
+        <div class="format-card rounded-xl p-4 text-center" onclick="selectFormat(this,'pdf')">
+          <div class="text-3xl mb-2">📕</div>
+          <div class="font-semibold text-slate-700 text-sm">PDF</div>
+          <div class="text-xs text-slate-400">.pdf</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Email notification -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="font-semibold text-slate-700">🔔 Notificación por email</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Recibe un correo cuando el reporte esté listo</p>
+        </div>
+        <div class="toggle-track on" id="email-toggle" onclick="toggleFeature('email-toggle','email-input-area')">
+          <div class="toggle-thumb"></div>
+        </div>
+      </div>
+      <div id="email-input-area">
+        <input type="email" value="juan.diaz@empresa.com" class="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="correo@empresa.com">
+      </div>
+    </div>
+
+    <!-- Recurrent schedule -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="font-semibold text-slate-700">🔄 Programación recurrente</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Genera este reporte automáticamente</p>
+        </div>
+        <div class="toggle-track" id="recurrent-toggle" onclick="toggleFeature('recurrent-toggle','recurrent-options')">
+          <div class="toggle-thumb"></div>
+        </div>
+      </div>
+      <div id="recurrent-options" class="hidden">
+        <div class="flex gap-4 mb-3">
+          <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="recurrence" value="daily" class="accent-indigo-600"><span class="text-sm">Diario</span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="recurrence" value="weekly" checked class="accent-indigo-600"><span class="text-sm">Semanal</span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="recurrence" value="monthly" class="accent-indigo-600"><span class="text-sm">Mensual</span></label>
+        </div>
+        <input type="number" min="1" max="31" value="1" class="w-24 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="Día">
+      </div>
+    </div>
+
+    <!-- Save as template -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="font-semibold text-slate-700">💾 Guardar como plantilla</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Reutiliza esta configuración en el futuro</p>
+        </div>
+        <div class="toggle-track" id="template-toggle" onclick="toggleFeature('template-toggle','template-name-area')">
+          <div class="toggle-thumb"></div>
+        </div>
+      </div>
+      <div id="template-name-area" class="hidden">
+        <input type="text" class="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="Nombre de la plantilla">
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3 mt-6">
+    <button onclick="wizardBack()" class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i> Anterior
+    </button>
+    <button onclick="wizardNext()" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-medium" style="background:#4F46E5">
+      Siguiente <i data-lucide="arrow-right" class="w-4 h-4"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ===== SCREEN 7: WIZARD STEP 6 - SUMMARY ===== -->
+<div id="screen-7" class="screen p-8">
+  <div id="step-progress-7"></div>
+  <div class="mt-6 mb-5">
+    <h2 class="text-xl font-bold text-slate-800">Resumen y Confirmación</h2>
+    <p class="text-slate-500 text-sm mt-1">Revisa los detalles antes de generar el reporte</p>
+  </div>
+
+  <div class="max-w-2xl">
+    <div id="summary-card" class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 space-y-3 text-sm"></div>
+
+    <!-- Estimates -->
+    <div class="flex gap-4 mt-4">
+      <div class="flex-1 bg-indigo-50 rounded-xl p-4 text-center border border-indigo-100">
+        <div class="text-2xl font-bold text-indigo-600">~4 min</div>
+        <div class="text-xs text-indigo-500 mt-1">Tiempo estimado</div>
+      </div>
+      <div class="flex-1 bg-indigo-50 rounded-xl p-4 text-center border border-indigo-100">
+        <div class="text-2xl font-bold text-indigo-600">~1.8 MB</div>
+        <div class="text-xs text-indigo-500 mt-1">Tamaño estimado</div>
+      </div>
+    </div>
+
+    <div class="flex gap-3 mt-6">
+      <button onclick="wizardBack()" class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver y editar
+      </button>
+      <button onclick="generateReport()" id="btn-generate" class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-white text-sm font-semibold" style="background:#4F46E5">
+        🚀 Generar Reporte
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN 8: SUCCESS ===== -->
+<div id="screen-8" class="screen p-8 flex flex-col items-center justify-center min-h-screen">
+  <div class="text-center max-w-md">
+    <div class="pulse-icon w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6" style="background:#eef2ff">
+      <i data-lucide="check-circle-2" class="w-14 h-14" style="color:#4F46E5"></i>
+    </div>
+    <h1 class="text-3xl font-bold text-slate-800 mb-2">¡Reporte en proceso!</h1>
+    <p id="success-report-name" class="text-lg text-indigo-600 font-medium mb-3"></p>
+    <p class="text-slate-500 text-sm mb-6">Recibirás una notificación por email cuando el reporte esté listo. El tiempo estimado de procesamiento es de <strong>~4 minutos</strong>.</p>
+    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+      <button onclick="goToMyReports()" class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-medium" style="background:#4F46E5">
+        <i data-lucide="download" class="w-4 h-4"></i> Ir a Mis Reportes
+      </button>
+      <button onclick="startWizard()" class="flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-slate-600 text-sm font-medium border border-slate-200 bg-white hover:bg-slate-50">
+        <i data-lucide="settings" class="w-4 h-4"></i> Crear otro reporte
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN 9: PLANTILLAS ===== -->
+<div id="screen-9" class="screen p-8">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold text-slate-800">Mis Plantillas</h1>
+      <p class="text-slate-500 text-sm mt-0.5">Reutiliza configuraciones guardadas</p>
+    </div>
+  </div>
+  <div id="templates-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+</div>
+
+<!-- ===== SCREEN CFG: SETTINGS PLACEHOLDER ===== -->
+<div id="screen-cfg" class="screen p-8 flex flex-col items-center justify-center min-h-screen">
+  <div class="text-center">
+    <i data-lucide="sliders" class="w-16 h-16 text-slate-300 mx-auto mb-4"></i>
+    <h2 class="text-xl font-bold text-slate-600 mb-2">Configuración</h2>
+    <p class="text-slate-400">Próximamente</p>
+  </div>
+</div>
+
+</main>
+
+<!-- ===== TOAST ===== -->
+<div id="toast" class="hide fixed bottom-6 right-6 flex items-center gap-3 bg-slate-800 text-white px-4 py-3 rounded-xl shadow-xl text-sm z-50 max-w-xs">
+  <span id="toast-icon">✅</span>
+  <span id="toast-msg">Mensaje</span>
+</div>
+
+<script>
+// ==================== STATE ====================
+const appState = {
+  currentScreen: 0,
+  wizardStep: 1,       // 1-6
+  selectedReportType: null,
+  reportName: '',
+  detailLevel: 'course',
+  userScope: 'all',
+  selectedColumns: [],
+  format: 'xlsx',
+  reportsList: [],
+  templates: [],
+  attrFilterCount: 0,
+  newReportName: '',
+};
+
+// ==================== REPORT DATA ====================
+const MOCK_REPORTS = [
+  { id:1, name:'Reporte Cursos Q1 2025', type:'excel', status:'ready', date:'09/03/2025', size:'2.3 MB', filters:'Por curso · Todos los usuarios', expiresDays: 2 },
+  { id:2, name:'Usuarios Activos Marzo', type:'csv', status:'processing', date:'09/03/2025', size:'—', filters:'Por módulo · Solo activos', progress: 45 },
+  { id:3, name:'Certificaciones Febrero', type:'pdf', status:'ready', date:'08/03/2025', size:'890 KB', filters:'Certificaciones · Todos', expiresDays: null },
+  { id:4, name:'Reporte Rutas de Aprendizaje', type:'excel', status:'ready', date:'07/03/2025', size:'3.1 MB', filters:'Por ruta · Completados', expiresDays: null },
+  { id:5, name:'Reporte General Cursos', type:'csv', status:'error', date:'06/03/2025', size:'—', filters:'General · Todos los usuarios', expiresDays: null },
+  { id:6, name:'Evaluaciones Q4 2024', type:'excel', status:'ready', date:'28/02/2025', size:'1.7 MB', filters:'Evaluaciones · Por actividad', expiresDays: null },
+  { id:7, name:'Reporte Acceso Usuarios', type:'csv', status:'ready', date:'25/02/2025', size:'540 KB', filters:'Acceso · Activos', expiresDays: null },
+  { id:8, name:'Reporte DC3 Enero', type:'pdf', status:'archived', date:'01/02/2025', size:'1.2 MB', filters:'DC3 · Completados', expiresDays: null },
+  { id:9, name:'Reporte Cursos Académicos', type:'excel', status:'ready', date:'20/01/2025', size:'4.5 MB', filters:'Académicos · Todos', expiresDays: null },
+  { id:10, name:'Reporte Sincrónico Q4', type:'pdf', status:'ready', date:'15/01/2025', size:'2.0 MB', filters:'Sincrónico · Completados', expiresDays: null },
+  { id:11, name:'Reporte Externo Partners', type:'csv', status:'ready', date:'10/01/2025', size:'800 KB', filters:'Externos · Activos', expiresDays: null },
+  { id:12, name:'Reporte Inducción 2024', type:'excel', status:'processing', date:'09/03/2025', size:'—', filters:'Inducción · Todos', progress: 72 },
+];
+
+const MOCK_TEMPLATES = [
+  { id:1, name:'Seguimiento Mensual', type:'Reporte Cursos', lastUsed:'01/03/2025' },
+  { id:2, name:'Evaluaciones Trimestrales', type:'Reporte Evaluaciones', lastUsed:'15/02/2025' },
+  { id:3, name:'Onboarding Report', type:'Reporte Usuarios', lastUsed:'22/01/2025' },
+];
+
+// ==================== REPORT TYPES ====================
+const CONTENT_REPORTS = [
+  { id:'cursos', icon:'📘', title:'Reporte Cursos', desc:'Progreso y estado por curso' },
+  { id:'rutas', icon:'🗺️', title:'Reporte Rutas', desc:'Avance en rutas de aprendizaje' },
+  { id:'academicos', icon:'🎓', title:'Reporte Cursos Académicos', desc:'Cursos académicos formales' },
+  { id:'general', icon:'📊', title:'Reporte General de Cursos', desc:'Vista general consolidada' },
+  { id:'sincrono', icon:'🎥', title:'Reporte Curso Sincrónico', desc:'Asistencia a sesiones en vivo' },
+  { id:'cert', icon:'🏅', title:'Reporte de Certificaciones', desc:'Certificados emitidos y vencimientos' },
+  { id:'externos', icon:'🌐', title:'Cursos y Programas Externos', desc:'Formación externa de usuarios' },
+  { id:'dc3', icon:'📋', title:'Reporte DC3', desc:'Constancias de habilidades laborales' },
+];
+const USER_REPORTS = [
+  { id:'usuarios', icon:'👤', title:'Reporte Usuarios', desc:'Datos y estado de usuarios' },
+  { id:'acceso', icon:'🔑', title:'Acceso de Usuarios', desc:'Historial de accesos y sesiones' },
+  { id:'admin', icon:'🛡️', title:'Reporte Administrativo', desc:'Gestión y permisos de administradores' },
+];
+
+// ==================== COLUMNS ====================
+const ALL_COLUMNS = {
+  'Identificación 🔷': ['ID','Nombre','Tipo de Contenido','Categoría','Subcategoría','Etiquetas'],
+  'Progreso 📊': ['Progreso (%)','Progreso por módulos','Progreso por lecciones','Tiempo invertido','Última actividad','Fecha inicio','Fecha finalización'],
+  'Evaluaciones 🎯': ['Nota eval. inicial','Preguntas eval. inicial','Categorías eval. inicial','Nota eval. final','Preguntas eval. final','Categorías eval. final','Intentos','Mejor nota','Fecha de evaluación'],
+  'Contenido 📦': ['Paquetes SCORM','Material complementario','Entregables','Videos vistos','Foros participación'],
+  'Atributos de Usuario 👤': ['Cargo','Área/Departamento','Ciudad','País','Fecha ingreso empresa'],
+  'Certificaciones 🏆': ['Tiene certificado','Fecha certificación','Vencimiento certificado'],
+};
+
+const TEMPLATES = {
+  basic: ['ID','Nombre','Tipo de Contenido','Progreso (%)'],
+  complete: Object.values(ALL_COLUMNS).flat(),
+  evaluations: ['ID','Nombre','Nota eval. inicial','Nota eval. final','Intentos','Mejor nota','Fecha de evaluación'],
+  dates: ['ID','Nombre','Fecha inicio','Fecha finalización','Fecha de evaluación','Fecha certificación'],
+};
+
+const MOCK_PREVIEW_DATA = [
+  ['C001','Curso de Inducción','Curso','87%','5h 20m','2025-01-10','2025-02-01','8.5','9.0','3'],
+  ['C002','Excel Básico','Curso','100%','3h 15m','2025-01-15','2025-01-30','7.0','9.5','2'],
+  ['C003','Liderazgo Efectivo','Curso','62%','2h 45m','2025-02-01','—','6.5','—','1'],
+];
+const ALL_COL_FLAT = Object.values(ALL_COLUMNS).flat();
+
+// ==================== NAVIGATION ====================
+function navigate(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const el = document.getElementById('screen-' + screenId);
+  if (el) {
+    el.classList.add('active');
+    setTimeout(() => el.style.opacity = '1', 10);
+  }
+  appState.currentScreen = screenId;
+
+  // Update nav active states
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  const navMap = { 0:'nav-0', 1:'nav-1', 9:'nav-9', cfg:'nav-cfg' };
+  const wizardScreens = [2,3,4,5,6,7,8];
+  if (navMap[screenId]) {
+    document.getElementById(navMap[screenId]).classList.add('active');
+  } else if (wizardScreens.includes(screenId)) {
+    document.getElementById('nav-wizard').classList.add('active');
+  }
+
+  // Init screens
+  if (screenId === 1) renderReports('all');
+  if (screenId === 2) renderStep1();
+  if (screenId === 3) renderStepProgress(3, 2);
+  if (screenId === 4) { renderStepProgress(4, 3); renderColumns(); }
+  if (screenId === 5) renderStepProgress(5, 4);
+  if (screenId === 6) renderStepProgress(6, 5);
+  if (screenId === 7) { renderStepProgress(7, 6); renderSummary(); }
+  if (screenId === 9) renderTemplates();
+
+  // Re-render lucide icons
+  if (window.lucide) lucide.createIcons();
+}
+
+function startWizard() {
+  appState.wizardStep = 1;
+  appState.selectedReportType = null;
+  appState.reportName = '';
+  appState.selectedColumns = [];
+  navigate(2);
+}
+
+// ==================== STEP PROGRESS BAR ====================
+function renderStepProgress(screenId, activeStep) {
+  const container = document.getElementById('step-progress-' + screenId);
+  if (!container) return;
+  const labels = ['Tipo','Config.','Columnas','Filtros','Formato','Resumen'];
+  let html = '<div class="flex items-center mb-2">';
+  labels.forEach((label, i) => {
+    const step = i + 1;
+    let cls = step < activeStep ? 'done' : step === activeStep ? 'active' : 'future';
+    const icon = step < activeStep ? '✓' : step;
+    html += `<div class="flex flex-col items-center"><div class="step-circle ${cls}">${icon}</div><div class="text-xs mt-1 font-medium ${step === activeStep ? 'text-indigo-600' : step < activeStep ? 'text-indigo-400' : 'text-slate-400'}">${label}</div></div>`;
+    if (i < labels.length - 1) {
+      html += `<div class="step-line ${step < activeStep ? 'done' : ''} mb-4"></div>`;
+    }
+  });
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ==================== SCREEN 2: STEP 1 ====================
+function renderStep1() {
+  renderStepProgress(2, 1);
+  renderReportGrid('content-report-grid', CONTENT_REPORTS);
+  renderReportGrid('user-report-grid', USER_REPORTS);
+  validateStep1();
+  if (window.lucide) lucide.createIcons();
+}
+
+function renderReportGrid(containerId, items) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = items.map(r => `
+    <div class="report-type-card rounded-xl p-4 ${appState.selectedReportType === r.id ? 'selected' : ''}"
+      onclick="selectReportType('${r.id}', this)">
+      <div class="text-2xl mb-2">${r.icon}</div>
+      <div class="font-semibold text-slate-700 text-sm mb-1">${r.title}</div>
+      <div class="text-xs text-slate-400">${r.desc}</div>
+    </div>
+  `).join('');
+}
+
+function selectReportType(id, el) {
+  document.querySelectorAll('.report-type-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  appState.selectedReportType = id;
+  validateStep1();
+}
+
+function validateStep1() {
+  const btn = document.getElementById('btn-step1-next');
+  if (btn) btn.disabled = !appState.selectedReportType;
+}
+
+// ==================== WIZARD NAV ====================
+function wizardNext() {
+  const step = appState.wizardStep;
+  if (step === 2 && !appState.reportName.trim()) {
+    showToast('⚠️ Por favor ingresa un nombre para el reporte', 'warn');
+    return;
+  }
+  appState.wizardStep++;
+  navigate(appState.wizardStep + 1); // screen = step + 1
+}
+
+function wizardBack() {
+  if (appState.wizardStep > 1) {
+    appState.wizardStep--;
+    navigate(appState.wizardStep + 1);
+  }
+}
+
+// ==================== SCREEN 3: STEP 2 ====================
+function validateStep2() {
+  const btn = document.getElementById('btn-step2-next');
+  if (btn) btn.disabled = !appState.reportName.trim();
+}
+
+// ==================== SCREEN 4: STEP 3 COLUMNS ====================
+function renderColumns() {
+  const container = document.getElementById('available-columns');
+  if (!container) return;
+  const search = (document.getElementById('col-search') || {}).value || '';
+  let html = '';
+  for (const [group, cols] of Object.entries(ALL_COLUMNS)) {
+    const filtered = cols.filter(c => c.toLowerCase().includes(search.toLowerCase()));
+    if (filtered.length === 0) continue;
+    html += `<div><div class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">${group}</div>
+    <div class="space-y-1">`;
+    filtered.forEach(col => {
+      const checked = appState.selectedColumns.includes(col) ? 'checked' : '';
+      const colIdx = ALL_COL_FLAT.indexOf(col);
+      html += `<label class="flex items-center gap-2 cursor-pointer text-sm hover:text-indigo-600">
+        <input type="checkbox" class="accent-indigo-600 col-checkbox" data-colidx="${colIdx}" ${checked}>
+        <span>${col}</span>
+      </label>`;
+    });
+    html += '</div></div>';
+  }
+  container.innerHTML = html || '<p class="text-xs text-slate-400 p-2">Sin resultados</p>';
+  // Use event delegation for checkboxes to avoid inline handlers
+  container.querySelectorAll('.col-checkbox').forEach(cb => {
+    cb.addEventListener('change', function() {
+      const col = ALL_COL_FLAT[parseInt(this.dataset.colidx)];
+      if (col) toggleColumn(col, this.checked);
+    });
+  });
+  renderSelectedColumns();
+  renderPreview();
+}
+
+function filterColumns() {
+  renderColumns();
+}
+
+function toggleColumn(col, checked) {
+  if (checked && !appState.selectedColumns.includes(col)) {
+    appState.selectedColumns.push(col);
+  } else if (!checked) {
+    appState.selectedColumns = appState.selectedColumns.filter(c => c !== col);
+  }
+  renderSelectedColumns();
+  renderPreview();
+}
+
+function renderSelectedColumns() {
+  const container = document.getElementById('selected-columns');
+  const countEl = document.getElementById('selected-count');
+  if (!container) return;
+  if (countEl) countEl.textContent = `(${appState.selectedColumns.length})`;
+  if (appState.selectedColumns.length === 0) {
+    container.innerHTML = '<p class="text-xs text-slate-400 p-3 text-center">Ninguna columna seleccionada</p>';
+    return;
+  }
+  container.innerHTML = appState.selectedColumns.map((col, i) => `
+    <div class="col-pill" id="col-${i}">
+      <span class="flex-1">${col}</span>
+      <button onclick="moveCol(${i},-1)" title="Subir" class="text-slate-400 hover:text-indigo-500">↑</button>
+      <button onclick="moveCol(${i},1)" title="Bajar" class="text-slate-400 hover:text-indigo-500">↓</button>
+      <button onclick="removeCol(${i})" title="Eliminar">✕</button>
+    </div>
+  `).join('');
+}
+
+function moveCol(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= appState.selectedColumns.length) return;
+  [appState.selectedColumns[i], appState.selectedColumns[j]] = [appState.selectedColumns[j], appState.selectedColumns[i]];
+  renderSelectedColumns();
+  renderPreview();
+}
+
+function removeCol(i) {
+  appState.selectedColumns.splice(i, 1);
+  renderColumns(); // re-render checkboxes
+  renderSelectedColumns();
+  renderPreview();
+}
+
+function applyTemplate(tpl) {
+  appState.selectedColumns = [...TEMPLATES[tpl]];
+  renderColumns();
+}
+
+function renderPreview() {
+  const container = document.getElementById('preview-table');
+  if (!container) return;
+  const cols = appState.selectedColumns.slice(0, 3);
+  if (cols.length === 0) {
+    container.innerHTML = '<p class="text-xs text-slate-400">Selecciona columnas para ver la vista previa</p>';
+    return;
+  }
+  const allFlat = ALL_COL_FLAT;
+  let html = '<table class="w-full border-collapse text-xs"><thead><tr>';
+  cols.forEach(c => { html += `<th class="border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-600">${c}</th>`; });
+  html += '</tr></thead><tbody>';
+  MOCK_PREVIEW_DATA.forEach(row => {
+    html += '<tr>';
+    cols.forEach(c => {
+      const idx = allFlat.indexOf(c);
+      const val = idx !== -1 && row[idx] !== undefined ? row[idx] : '—';
+      html += `<td class="border border-slate-200 px-3 py-2 text-slate-600">${val}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+// ==================== SCREEN 5: STEP 4 FILTERS ====================
+function toggleDateRange(show) {
+  const el = document.getElementById('date-range-inputs');
+  if (el) el.classList.toggle('hidden', !show);
+}
+
+let attrFilterId = 0;
+function addAttrFilter() {
+  attrFilterId++;
+  const container = document.getElementById('attr-filters');
+  const row = document.createElement('div');
+  row.className = 'flex gap-2 items-center';
+  row.id = 'af-' + attrFilterId;
+  row.innerHTML = `
+    <select class="border border-slate-200 rounded-lg px-2 py-2 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+      <option>Cargo</option><option>Área</option><option>Ciudad</option><option>País</option><option>Fecha ingreso</option>
+    </select>
+    <select class="border border-slate-200 rounded-lg px-2 py-2 text-sm text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300">
+      <option>es igual a</option><option>contiene</option><option>empieza con</option><option>es distinto de</option>
+    </select>
+    <input type="text" placeholder="Valor..." class="flex-1 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+    <button onclick="document.getElementById('af-${attrFilterId}').remove()" class="text-slate-400 hover:text-red-500">
+      <i data-lucide="x-circle" class="w-4 h-4"></i>
+    </button>`;
+  container.appendChild(row);
+  if (window.lucide) lucide.createIcons();
+}
+
+// ==================== SCREEN 6: STEP 5 FORMAT ====================
+function selectFormat(el, fmt) {
+  document.querySelectorAll('.format-card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  appState.format = fmt;
+}
+
+function toggleFeature(toggleId, contentId) {
+  const toggle = document.getElementById(toggleId);
+  const content = document.getElementById(contentId);
+  if (!toggle || !content) return;
+  toggle.classList.toggle('on');
+  content.classList.toggle('hidden');
+}
+
+// ==================== SCREEN 7: STEP 6 SUMMARY ====================
+function renderSummary() {
+  const container = document.getElementById('summary-card');
+  if (!container) return;
+  const typeLabel = [...CONTENT_REPORTS, ...USER_REPORTS].find(r => r.id === appState.selectedReportType);
+  const detailLabels = { course:'Por curso (resumen)', module:'Por módulo', lesson:'Por lección', activity:'Por actividad' };
+  const scopeLabels = { all:'Todos los usuarios', enrolled:'Solo matriculados', completed:'Solo completados', inprogress:'En progreso', notstarted:'No iniciados' };
+  const formatLabels = { xlsx:'Excel (.xlsx)', csv:'CSV (.csv)', pdf:'PDF (.pdf)' };
+
+  const rows = [
+    ['📌 Nombre', appState.reportName || '—'],
+    ['📊 Tipo', typeLabel ? `${typeLabel.icon} ${typeLabel.title}` : '—'],
+    ['🔍 Nivel de detalle', detailLabels[appState.detailLevel] || '—'],
+    ['👥 Alcance de usuarios', scopeLabels[appState.userScope] || '—'],
+    ['📐 Columnas', appState.selectedColumns.length > 0 ? `${appState.selectedColumns.length} columnas: ${appState.selectedColumns.slice(0,5).join(', ')}${appState.selectedColumns.length > 5 ? '...' : ''}` : 'Sin configurar'],
+    ['🎯 Filtros', 'Aplicados según configuración'],
+    ['📄 Formato', formatLabels[appState.format] || '—'],
+    ['🔔 Notificación', document.getElementById('email-toggle')?.classList.contains('on') ? 'Email activado' : 'Sin notificación'],
+  ];
+
+  container.innerHTML = rows.map(([label, value]) => `
+    <div class="flex gap-4 py-2 border-b border-slate-50 last:border-0">
+      <div class="w-40 text-slate-400 text-xs font-medium flex-shrink-0">${label}</div>
+      <div class="text-slate-800 text-sm font-medium">${value}</div>
+    </div>
+  `).join('');
+}
+
+// ==================== GENERATE REPORT ====================
+function generateReport() {
+  const btn = document.getElementById('btn-generate');
+  if (!btn) return;
+  btn.innerHTML = '<div class="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full"></div> Generando...';
+  btn.disabled = true;
+  setTimeout(() => {
+    appState.newReportName = appState.reportName || 'Nuevo Reporte';
+    navigate(8);
+    const nameEl = document.getElementById('success-report-name');
+    if (nameEl) nameEl.textContent = appState.newReportName;
+    btn.innerHTML = '🚀 Generar Reporte';
+    btn.disabled = false;
+  }, 2000);
+}
+
+function goToMyReports() {
+  // Add new "processing" report at the top
+  const newReport = {
+    id: Date.now(),
+    name: appState.newReportName || 'Nuevo Reporte',
+    type: appState.format === 'xlsx' ? 'excel' : appState.format,
+    status: 'processing',
+    date: new Date().toLocaleDateString('es-CO'),
+    size: '—',
+    filters: 'Recién generado',
+    progress: 0,
+  };
+  MOCK_REPORTS.unshift(newReport);
+  // Simulate progress
+  let p = 0;
+  const interval = setInterval(() => {
+    p += 2;
+    if (p >= 100) { clearInterval(interval); newReport.progress = 100; newReport.status = 'ready'; newReport.size = '~1.8 MB'; }
+    else { newReport.progress = p; }
+    if (appState.currentScreen === 1) renderReports(currentTab);
+  }, 800);
+  navigate(1);
+  showToast('✅ Reporte enviado a la cola de procesamiento');
+}
+
+// ==================== SCREEN 1: REPORTS ====================
+let currentTab = 'all';
+
+function setReportTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.report-tab').forEach(t => {
+    t.classList.remove('bg-white','text-slate-800','shadow-sm');
+    t.classList.add('text-slate-600');
+  });
+  const activeTab = document.getElementById('tab-' + tab);
+  if (activeTab) {
+    activeTab.classList.add('bg-white','text-slate-800','shadow-sm');
+    activeTab.classList.remove('text-slate-600');
+  }
+  renderReports(tab);
+}
+
+function renderReports(tab) {
+  currentTab = tab;
+  const container = document.getElementById('reports-list');
+  if (!container) return;
+
+  const filtered = MOCK_REPORTS.filter(r => {
+    if (tab === 'all') return true;
+    if (tab === 'processing') return r.status === 'processing';
+    if (tab === 'ready') return r.status === 'ready';
+    if (tab === 'error') return r.status === 'error';
+    if (tab === 'archived') return r.status === 'archived';
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="text-center py-12 text-slate-400"><i data-lucide="inbox" class="w-12 h-12 mx-auto mb-3 opacity-40"></i><p>No hay reportes en esta categoría</p></div>';
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  container.innerHTML = filtered.map(r => renderReportCard(r)).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function renderReportCard(r) {
+  const icons = { excel: 'file-spreadsheet', csv: 'file-text', pdf: 'file' };
+  const iconColors = { excel: 'bg-green-100 text-green-600', csv: 'bg-blue-100 text-blue-600', pdf: 'bg-red-100 text-red-600' };
+  const statusBadge = {
+    ready: '<span class="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">✅ Listo</span>',
+    processing: '<span class="px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">⏳ Procesando</span>',
+    error: '<span class="px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">❌ Error</span>',
+    archived: '<span class="px-2 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">🗂 Archivado</span>',
+  };
+
+  let actions = '';
+  if (r.status === 'ready') {
+    actions = `
+      <button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-medium" style="background:#4F46E5">
+        <i data-lucide="download" class="w-3 h-3"></i> Descargar
+      </button>
+      <button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-600 text-xs font-medium border border-slate-200 hover:bg-slate-50">
+        <i data-lucide="eye" class="w-3 h-3"></i> Vista previa
+      </button>`;
+  } else if (r.status === 'processing') {
+    actions = `<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-slate-500 text-xs font-medium border border-slate-200 hover:bg-slate-50">
+      <i data-lucide="x" class="w-3 h-3"></i> Cancelar
+    </button>`;
+  } else if (r.status === 'error') {
+    actions = `<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-amber-600 text-xs font-medium border border-amber-200 hover:bg-amber-50">
+      <i data-lucide="refresh-cw" class="w-3 h-3"></i> Reintentar
+    </button>`;
+  }
+
+  let progressBar = '';
+  if (r.status === 'processing') {
+    const pct = r.progress || 0;
+    progressBar = `
+      <div class="mt-2">
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-xs text-slate-400">Procesando...</span>
+          <span class="text-xs font-medium text-indigo-600">${pct}%</span>
+        </div>
+        <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div class="h-full rounded-full relative overflow-hidden" style="background:#4F46E5; width:${pct}%">
+            <div class="progress-shimmer absolute inset-0" style="background:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.4) 50%,transparent 100%);width:60%"></div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const expiry = r.expiresDays !== null && r.expiresDays !== undefined
+    ? `<div class="text-xs text-amber-600 font-medium mt-1">⚠️ Expira en ${r.expiresDays} día${r.expiresDays > 1 ? 's' : ''}</div>` : '';
+
+  return `
+    <div class="bg-white rounded-xl border border-slate-100 shadow-sm p-4 hover:shadow-md transition-shadow">
+      <div class="flex items-start gap-4">
+        <div class="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${iconColors[r.type] || 'bg-slate-100 text-slate-500'}">
+          <i data-lucide="${icons[r.type] || 'file'}" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex-1">
+              <div class="font-semibold text-slate-800 text-sm">${r.name}</div>
+              <div class="text-xs text-slate-400 mt-0.5">${r.filters}</div>
+              ${expiry}
+              ${progressBar}
+            </div>
+            <div class="flex flex-col items-end gap-1 flex-shrink-0">
+              ${statusBadge[r.status] || ''}
+              <div class="text-xs text-slate-400">${r.date} · ${r.size}</div>
+            </div>
+          </div>
+          ${r.status !== 'archived' ? `<div class="flex gap-2 mt-3">${actions}</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+// ==================== SCREEN 9: TEMPLATES ====================
+function renderTemplates() {
+  const grid = document.getElementById('templates-grid');
+  if (!grid) return;
+  if (MOCK_TEMPLATES.length === 0) {
+    grid.innerHTML = '<div class="col-span-3 text-center py-16 text-slate-400"><p class="text-4xl mb-3">📋</p><p>No tienes plantillas guardadas</p></div>';
+    return;
+  }
+  grid.innerHTML = MOCK_TEMPLATES.map(t => `
+    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-5 hover:shadow-md transition-shadow">
+      <div class="flex items-start justify-between mb-3">
+        <div class="w-10 h-10 rounded-lg bg-indigo-100 flex items-center justify-center">
+          <i data-lucide="layout-template" class="w-5 h-5 text-indigo-600"></i>
+        </div>
+        <button onclick="deleteTemplate(${t.id})" class="text-slate-300 hover:text-red-400 transition-colors">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <h3 class="font-bold text-slate-800 text-sm mb-1">${t.name}</h3>
+      <span class="inline-block px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-700 mb-2">${t.type}</span>
+      <p class="text-xs text-slate-400 mb-4">Último uso: ${t.lastUsed}</p>
+      <button onclick="startWizard()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-white text-xs font-medium" style="background:#4F46E5">
+        ▶ Usar plantilla
+      </button>
+    </div>
+  `).join('');
+  if (window.lucide) lucide.createIcons();
+}
+
+function deleteTemplate(id) {
+  const idx = MOCK_TEMPLATES.findIndex(t => t.id === id);
+  if (idx !== -1) MOCK_TEMPLATES.splice(idx, 1);
+  renderTemplates();
+  showToast('🗑️ Plantilla eliminada');
+}
+
+// ==================== MULTI-SELECT DROPDOWN ====================
+const openDropdowns = new Set();
+
+function toggleDropdown(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const isHidden = el.classList.contains('hidden');
+  // Close all open dropdowns first
+  openDropdowns.forEach(openId => {
+    const openEl = document.getElementById(openId);
+    if (openEl) openEl.classList.add('hidden');
+    openDropdowns.delete(openId);
+  });
+  if (isHidden) {
+    el.classList.remove('hidden');
+    openDropdowns.add(id);
+  }
+}
+
+function filterMsSearch(input, listId) {
+  const val = input.value.toLowerCase();
+  const list = document.getElementById(listId);
+  if (!list) return;
+  list.querySelectorAll('.ms-item').forEach(item => {
+    item.style.display = item.textContent.toLowerCase().includes(val) ? '' : 'none';
+  });
+}
+
+function updateMsLabel(labelId, cbClass, noun) {
+  const cbs = document.querySelectorAll('.' + cbClass + ':checked');
+  const labelEl = document.getElementById(labelId);
+  if (!labelEl) return;
+  if (cbs.length === 0) { labelEl.textContent = `Seleccionar ${noun}...`; }
+  else if (cbs.length === 1) { labelEl.textContent = cbs[0].value; }
+  else { labelEl.textContent = `${cbs.length} ${noun} seleccionados`; }
+}
+
+// ==================== TOAST ====================
+let toastTimeout;
+function showToast(msg, type) {
+  const toast = document.getElementById('toast');
+  const msgEl = document.getElementById('toast-msg');
+  if (!toast || !msgEl) return;
+  msgEl.textContent = msg;
+  toast.classList.remove('hide');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toast.classList.add('hide'), 3500);
+}
+
+// ==================== INIT ====================
+document.addEventListener('DOMContentLoaded', () => {
+  // Init lucide icons
+  if (window.lucide) lucide.createIcons();
+
+  // Init tab style
+  setReportTab('all');
+
+  // Set initial column selection
+  appState.selectedColumns = [...TEMPLATES.basic];
+
+  // init nav
+  navigate(0);
+});
+
+// Close dropdowns on outside click (single global listener)
+document.addEventListener('click', (e) => {
+  openDropdowns.forEach(id => {
+    const el = document.getElementById(id);
+    const wrapper = el ? el.closest('[id$="-wrapper"]') || el.parentElement : null;
+    if (el && wrapper && !wrapper.contains(e.target)) {
+      el.classList.add('hidden');
+      openDropdowns.delete(id);
+    }
+  });
+});
+</script>
+</body>
+</html>
